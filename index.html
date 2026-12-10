@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>白猫 · 3D 模型</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f4f5f7;
+    color: #1d1d1f;
+    display: flex;
+    flex-direction: column;
+  }
+  header { padding: 18px 24px 14px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .meta { font-size: 12px; color: #86868b; }
+  main { flex: 1; min-height: 0; padding: 0 24px; }
+  .stage { height: 100%; border-radius: 14px; background: #fff; border: 1px solid #e3e4e8; overflow: hidden; }
+  model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
+  footer { padding: 14px 24px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px;
+    border: 1px solid #d8d9de; background: #fff; color: #1d1d1f; cursor: pointer;
+  }
+  button:hover { background: #f0f1f4; }
+  button[aria-pressed="true"] { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  .hint { font-size: 12px; color: #86868b; margin-left: auto; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>白猫 · 照片重建</h1>
+    <span class="meta">基于照片抠图后重建 · PBR 材质 · 拖拽旋转 / 滚轮缩放</span>
+  </header>
+  <main>
+    <div class="stage">
+      <model-viewer
+        src="white_cat_v2.glb"
+        alt="一只白色短毛猫的 3D 模型"
+        camera-controls
+        auto-rotate
+        auto-rotate-delay="0"
+        rotation-per-second="20deg"
+        shadow-intensity="0.9"
+        shadow-softness="0.8"
+        exposure="1.05"
+        environment-image="neutral"
+        interaction-prompt="none"
+        touch-action="pan-y">
+      </model-viewer>
+    </div>
+  </main>
+  <footer>
+    <button id="spin" aria-pressed="true">自动旋转</button>
+    <button id="reset">重置视角</button>
+    <button id="shot">截图</button>
+    <span class="hint">模型文件与本页面同目录</span>
+  </footer>
+  <script>
+    const mv = document.querySelector('model-viewer');
+    const spinBtn = document.getElementById('spin');
+    spinBtn.addEventListener('click', () => {
+      const on = mv.hasAttribute('auto-rotate');
+      if (on) { mv.removeAttribute('auto-rotate'); } else { mv.setAttribute('auto-rotate', ''); }
+      spinBtn.setAttribute('aria-pressed', String(!on));
+    });
+    document.getElementById('reset').addEventListener('click', () => {
+      mv.cameraOrbit = '35deg 72deg 105%';
+      mv.fieldOfView = '30deg';
+    });
+    document.getElementById('shot').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = mv.toDataURL('image/png');
+      a.download = 'white_cat_3d.png';
+      a.click();
+    });
+  </script>
+</body>
+</html>
