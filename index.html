@@ -10,46 +10,57 @@
   html, body { height: 100%; margin: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: #f4f5f7;
-    color: #1d1d1f;
-    display: flex;
-    flex-direction: column;
+    background: #f4f5f7; color: #1d1d1f;
+    display: flex; flex-direction: column;
   }
-  header { padding: 16px 20px 10px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  header { padding: 14px 16px 10px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; }
   .meta { font-size: 12px; color: #86868b; }
-  main { flex: 1; min-height: 0; padding: 0 16px; }
+  main { flex: 1; min-height: 0; padding: 0 12px; }
   .stage {
     position: relative; height: 100%; border-radius: 14px; background: #fff;
     border: 1px solid #e3e4e8; overflow: hidden;
   }
-  model-viewer { width: 100%; height: 100%; --poster-color: #fff; }
+  /* 静态预览图：不依赖任何脚本，秒出 */
+  .preview {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; background: #fff; z-index: 0;
+  }
+  .preview.is-hidden { opacity: 0; }
+  model-viewer {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    --poster-color: transparent; opacity: 0; z-index: 1;
+  }
+  model-viewer.is-ready { opacity: 1; }
+
+  /* 底部状态条：盖在预览图上，不遮挡画面 */
+  .status {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 10px 14px 12px; display: flex; align-items: center; gap: 10px;
+    font-size: 12px; color: #5f6368;
+    background: linear-gradient(to top, rgba(255,255,255,.96), rgba(255,255,255,0));
+    transition: opacity .3s ease;
+  }
+  .status.is-hidden { opacity: 0; padding: 0; }
+  .bar { flex: 1; height: 3px; border-radius: 3px; background: #e6e8ec; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: #1d1d1f; transition: width .2s ease; }
+  .status .txt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .err { color: #c0392b; font-weight: 500; }
+
   footer {
-    padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
     display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
   }
   button {
-    font: inherit; font-size: 13px; padding: 7px 13px; border-radius: 8px;
+    font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 8px;
     border: 1px solid #d8d9de; background: #fff; color: #1d1d1f; cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
   button:active { background: #e9eaee; }
   button[aria-pressed="true"] { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
   .sep { width: 1px; height: 22px; background: #e3e4e8; margin: 0 2px; }
-  .hint { font-size: 12px; color: #86868b; margin-left: auto; }
-  @media (max-width: 560px) { .hint { display: none; } }
-
-  .loader {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 12px;
-    background: #fff; transition: opacity .3s ease; z-index: 2; padding: 0 24px;
-    text-align: center;
-  }
-  .loader.is-hidden { opacity: 0; pointer-events: none; }
-  .bar { width: min(260px, 70%); height: 3px; border-radius: 3px; background: #eceef1; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0%; background: #1d1d1f; transition: width .2s ease; }
-  .loader span { font-size: 12px; color: #86868b; font-variant-numeric: tabular-nums; }
-  .err { color: #c0392b !important; }
+  .tip { font-size: 11px; color: #9a9da3; margin-left: auto; }
+  @media (max-width: 560px) { .tip { display: none; } }
 </style>
 </head>
 <body>
@@ -59,10 +70,10 @@
   </header>
   <main>
     <div class="stage">
+      <img id="preview" class="preview" src="white_cat_stand_preview.png" alt="白色短毛猫的 3D 模型预览">
       <model-viewer
         id="mv"
-        src="white_cat_stand_lite.glb"
-        poster="white_cat_stand_preview.png"
+        src="white_cat_stand_fast.glb"
         alt="白色短毛猫的 3D 模型"
         camera-controls
         auto-rotate
@@ -75,72 +86,73 @@
         interaction-prompt="none"
         touch-action="pan-y">
       </model-viewer>
-      <div class="loader" id="loader">
+      <div class="status" id="status">
         <div class="bar"><i id="barFill"></i></div>
-        <span id="loadText">加载站姿版 · 0%</span>
+        <span class="txt" id="statusText">3D 加载中 0%</span>
       </div>
     </div>
   </main>
   <footer>
-    <button id="btnStand" aria-pressed="true">站姿版</button>
-    <button id="btnSit" aria-pressed="false">坐姿版</button>
+    <button id="btnStand" aria-pressed="true">站姿</button>
+    <button id="btnSit" aria-pressed="false">坐姿</button>
     <div class="sep"></div>
-    <button id="btnLite" aria-pressed="true">轻量</button>
-    <button id="btnFull" aria-pressed="false">原图</button>
+    <button id="btnFast" aria-pressed="true">流畅</button>
+    <button id="btnHd" aria-pressed="false">高清</button>
     <div class="sep"></div>
     <button id="spin" aria-pressed="true">旋转</button>
     <button id="reset">重置</button>
     <button id="shot">截图</button>
-    <span class="hint">拖拽旋转 / 双指缩放</span>
+    <span class="tip">上图是静态预览，3D 加载完自动替换</span>
   </footer>
   <script>
     const mv = document.getElementById('mv');
+    const preview = document.getElementById('preview');
     const desc = document.getElementById('desc');
-    const loader = document.getElementById('loader');
+    const status = document.getElementById('status');
     const barFill = document.getElementById('barFill');
-    const loadText = document.getElementById('loadText');
-    const bStand = document.getElementById('btnStand');
-    const bSit = document.getElementById('btnSit');
-    const bLite = document.getElementById('btnLite');
-    const bFull = document.getElementById('btnFull');
+    const statusText = document.getElementById('statusText');
+    const btnStand = document.getElementById('btnStand');
+    const btnSit = document.getElementById('btnSit');
+    const btnFast = document.getElementById('btnFast');
+    const btnHd = document.getElementById('btnHd');
 
-    // 轻量版：贴图缩到 1024 + 几何量化，手机友好；原图版：4096 贴图，桌面看细节
+    // fast：约 3MB / 12 万面，手机优先；hd：约 11MB / 50 万面，桌面看细节
     const models = {
       stand: {
         label: '站姿 · 全身体 + 尾巴',
-        short: '站姿版',
-        poster: 'white_cat_stand_preview.png',
-        lite: 'white_cat_stand_lite.glb',
-        full: 'white_cat_stand.glb'
+        preview: 'white_cat_stand_preview.png',
+        fast: 'white_cat_stand_fast.glb',
+        hd: 'white_cat_stand_hd.glb'
       },
       sit: {
         label: '坐姿 · 脸部细节更足',
-        short: '坐姿版',
-        poster: 'white_cat_v2_preview.png',
-        lite: 'white_cat_v2_lite.glb',
-        full: 'white_cat_v2.glb'
+        preview: 'white_cat_v2_preview.png',
+        fast: 'white_cat_v2_fast.glb',
+        hd: 'white_cat_v2_hd.glb'
       }
     };
 
     let current = 'stand';
-    let quality = 'lite';
-    let slowTimer = null;
+    let quality = 'fast';
+    let hintTimer = null;
 
-    function showLoader(key) {
-      barFill.style.width = '0%';
-      loadText.className = '';
-      loadText.textContent = '加载' + models[key].short + (quality === 'lite' ? '（轻量）' : '（原图）') + ' · 0%';
-      loader.classList.remove('is-hidden');
-      clearTimeout(slowTimer);
-      slowTimer = setTimeout(() => {
-        if (!loader.classList.contains('is-hidden') && !loadText.classList.contains('err')) {
-          loadText.textContent = '模型较大，仍在加载…请再等等';
-        }
-      }, 15000);
+    function show3d(on) {
+      preview.classList.toggle('is-hidden', on);
+      mv.classList.toggle('is-ready', on);
     }
-    function hideLoader() {
-      clearTimeout(slowTimer);
-      loader.classList.add('is-hidden');
+
+    function beginLoad() {
+      show3d(false);
+      status.classList.remove('is-hidden');
+      barFill.style.width = '0%';
+      statusText.className = 'txt';
+      statusText.textContent = '3D 加载中 0%';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => {
+        if (statusText.className === 'txt') {
+          statusText.textContent = '网络较慢，可以先用上面的图片';
+        }
+      }, 12000);
     }
 
     function apply() {
@@ -149,15 +161,16 @@
       const fov = mv.fieldOfView;
 
       desc.textContent = m.label;
-      bStand.setAttribute('aria-pressed', String(current === 'stand'));
-      bSit.setAttribute('aria-pressed', String(current === 'sit'));
-      bLite.setAttribute('aria-pressed', String(quality === 'lite'));
-      bFull.setAttribute('aria-pressed', String(quality === 'full'));
+      btnStand.setAttribute('aria-pressed', String(current === 'stand'));
+      btnSit.setAttribute('aria-pressed', String(current === 'sit'));
+      btnFast.setAttribute('aria-pressed', String(quality === 'fast'));
+      btnHd.setAttribute('aria-pressed', String(quality === 'hd'));
 
-      showLoader(current);
-      mv.setAttribute('poster', m.poster);
-      mv.setAttribute('src', quality === 'lite' ? m.lite : m.full);
+      // 先换上对应的静态预览，保证画面立刻有东西
+      preview.src = m.preview;
+      beginLoad();
 
+      mv.setAttribute('src', quality === 'fast' ? m.fast : m.hd);
       const restore = () => {
         if (orbit) mv.cameraOrbit = orbit;
         if (fov) mv.fieldOfView = fov;
@@ -166,35 +179,37 @@
       mv.addEventListener('load', restore);
     }
 
-    bStand.addEventListener('click', () => { if (current !== 'stand') { current = 'stand'; apply(); } });
-    bSit.addEventListener('click', () => { if (current !== 'sit') { current = 'sit'; apply(); } });
-    bLite.addEventListener('click', () => { if (quality !== 'lite') { quality = 'lite'; apply(); } });
-    bFull.addEventListener('click', () => { if (quality !== 'full') { quality = 'full'; apply(); } });
+    btnStand.addEventListener('click', () => { if (current !== 'stand') { current = 'stand'; apply(); } });
+    btnSit.addEventListener('click', () => { if (current !== 'sit') { current = 'sit'; apply(); } });
+    btnFast.addEventListener('click', () => { if (quality !== 'fast') { quality = 'fast'; apply(); } });
+    btnHd.addEventListener('click', () => { if (quality !== 'hd') { quality = 'hd'; apply(); } });
 
     mv.addEventListener('progress', (e) => {
       const p = Math.round((e.detail && e.detail.totalProgress ? e.detail.totalProgress : 0) * 100);
       barFill.style.width = p + '%';
-      if (!loadText.classList.contains('err')) {
-        loadText.textContent = '加载' + models[current].short + ' · ' + p + '%';
+      if (statusText.className === 'txt') {
+        statusText.textContent = '3D 加载中 ' + p + '%';
       }
     });
-    mv.addEventListener('load', hideLoader);
+    mv.addEventListener('load', () => {
+      clearTimeout(hintTimer);
+      status.classList.add('is-hidden');
+      show3d(true);
+    });
     mv.addEventListener('error', (e) => {
-      clearTimeout(slowTimer);
+      clearTimeout(hintTimer);
       const t = (e.detail && e.detail.type) ? '（' + e.detail.type + '）' : '';
-      loadText.className = 'err';
-      loadText.textContent = '模型加载失败' + t + '，请刷新重试';
+      statusText.className = 'err';
+      statusText.textContent = '3D 加载失败' + t + '，上方图片仍可查看';
     });
 
-    // 环境自检：WebGL 不可用时提前说清楚，而不是一直转圈
     (function preflight() {
       try {
         const c = document.createElement('canvas');
-        const gl = c.getContext('webgl2') || c.getContext('webgl');
-        if (!gl) throw new Error('no webgl');
+        if (!(c.getContext('webgl2') || c.getContext('webgl'))) throw 0;
       } catch (e) {
-        loadText.className = 'err';
-        loadText.textContent = '当前浏览器不支持 WebGL，无法显示 3D 模型';
+        statusText.className = 'err';
+        statusText.textContent = '此浏览器不支持 WebGL，仅显示静态图';
       }
     })();
 
@@ -211,7 +226,7 @@
     document.getElementById('shot').addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = mv.toDataURL('image/png');
-      a.download = 'white_cat_3d_' + current + '_' + quality + '.png';
+      a.download = 'white_cat_' + current + '_' + quality + '.png';
       a.click();
     });
   </script>
