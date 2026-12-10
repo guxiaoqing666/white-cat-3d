@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>白猫 · 3D 模型</title>
+<title>白猫 · 3D 双版本对照</title>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <style>
@@ -16,32 +16,52 @@
     display: flex;
     flex-direction: column;
   }
-  header { padding: 18px 24px 14px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header { padding: 18px 24px 12px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   h1 { font-size: 16px; font-weight: 600; margin: 0; }
   .meta { font-size: 12px; color: #86868b; }
   main { flex: 1; min-height: 0; padding: 0 24px; }
-  .stage { height: 100%; border-radius: 14px; background: #fff; border: 1px solid #e3e4e8; overflow: hidden; }
-  model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
-  footer { padding: 14px 24px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stage {
+    position: relative; height: 100%; border-radius: 14px; background: #fff;
+    border: 1px solid #e3e4e8; overflow: hidden;
+  }
+  model-viewer { width: 100%; height: 100%; --poster-color: #fff; }
+  footer { padding: 12px 24px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button {
     font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px;
     border: 1px solid #d8d9de; background: #fff; color: #1d1d1f; cursor: pointer;
   }
   button:hover { background: #f0f1f4; }
   button[aria-pressed="true"] { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  .sep { width: 1px; height: 22px; background: #e3e4e8; margin: 0 4px; }
   .hint { font-size: 12px; color: #86868b; margin-left: auto; }
+  .size { font-size: 11px; opacity: .65; margin-left: 6px; }
+
+  /* 加载遮罩 */
+  .loader {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: #fff; transition: opacity .35s ease; z-index: 2;
+  }
+  .loader.is-hidden { opacity: 0; pointer-events: none; }
+  .bar { width: min(280px, 60%); height: 3px; border-radius: 3px; background: #eceef1; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: #1d1d1f; transition: width .2s ease; }
+  .loader span { font-size: 12px; color: #86868b; font-variant-numeric: tabular-nums; }
+  .err { color: #c0392b; }
+  @media (max-width: 520px) { .size { display: none; } }
 </style>
 </head>
 <body>
   <header>
-    <h1>白猫 · 照片重建</h1>
-    <span class="meta">基于照片抠图后重建 · PBR 材质 · 拖拽旋转 / 滚轮缩放</span>
+    <h1>白猫 · 3D 重建</h1>
+    <span class="meta" id="desc">站姿 · 全身体 + 尾巴</span>
   </header>
   <main>
     <div class="stage">
       <model-viewer
-        src="white_cat_v2.glb"
-        alt="一只白色短毛猫的 3D 模型"
+        id="mv"
+        src="white_cat_stand.glb"
+        poster="white_cat_stand_preview.png"
+        alt="白色短毛猫的 3D 模型"
         camera-controls
         auto-rotate
         auto-rotate-delay="0"
@@ -53,16 +73,92 @@
         interaction-prompt="none"
         touch-action="pan-y">
       </model-viewer>
-    </div>
+      <div class="loader" id="loader">
+        <div class="bar"><i id="barFill"></i></div>
+        <span id="loadText">加载站姿版 · 0%</span>
+      </div>    </div>
   </main>
   <footer>
+    <button id="btnStand" aria-pressed="true">站姿版<span class="size">40 MB</span></button>
+    <button id="btnSit" aria-pressed="false">坐姿版<span class="size">41 MB</span></button>
+    <div class="sep"></div>
     <button id="spin" aria-pressed="true">自动旋转</button>
     <button id="reset">重置视角</button>
     <button id="shot">截图</button>
-    <span class="hint">模型文件与本页面同目录</span>
+    <span class="hint">拖拽旋转 / 滚轮缩放</span>
   </footer>
   <script>
-    const mv = document.querySelector('model-viewer');
+    const mv = document.getElementById('mv');
+    const desc = document.getElementById('desc');
+    const bStand = document.getElementById('btnStand');
+    const bSit = document.getElementById('btnSit');
+    const loader = document.getElementById('loader');
+    const barFill = document.getElementById('barFill');
+    const loadText = document.getElementById('loadText');
+
+    const models = {
+      stand: {
+        src: 'white_cat_stand.glb',
+        poster: 'white_cat_stand_preview.png',
+        label: '站姿 · 全身体 + 尾巴',
+        short: '站姿版'
+      },
+      sit: {
+        src: 'white_cat_v2.glb',
+        poster: 'white_cat_v2_preview.png',
+        label: '坐姿 · 脸部细节更足',
+        short: '坐姿版'
+      }
+    };
+
+    let current = 'stand';
+
+    function showLoader(key) {
+      barFill.style.width = '0%';
+      loadText.className = '';
+      loadText.textContent = '加载' + models[key].short + ' · 0%';
+      loader.classList.remove('is-hidden');
+    }
+    function hideLoader() {
+      loader.classList.add('is-hidden');
+    }
+
+    function pick(key) {
+      if (key === current) return;
+      // 记住当前视角，换模型后不跳回默认角度
+      const orbit = mv.cameraOrbit;
+      const fov = mv.fieldOfView;
+      current = key;
+
+      desc.textContent = models[key].label;
+      bStand.setAttribute('aria-pressed', String(key === 'stand'));
+      bSit.setAttribute('aria-pressed', String(key === 'sit'));
+
+      showLoader(key);
+      mv.setAttribute('poster', models[key].poster);
+      mv.setAttribute('src', models[key].src);
+      const restore = () => {
+        if (orbit) mv.cameraOrbit = orbit;
+        if (fov) mv.fieldOfView = fov;
+        mv.removeEventListener('load', restore);
+      };
+      mv.addEventListener('load', restore);
+    }
+
+    bStand.addEventListener('click', () => pick('stand'));
+    bSit.addEventListener('click', () => pick('sit'));
+
+    mv.addEventListener('progress', (e) => {
+      const p = Math.round((e.detail && e.detail.totalProgress ? e.detail.totalProgress : 0) * 100);
+      barFill.style.width = p + '%';
+      loadText.textContent = '加载' + models[current].short + ' · ' + p + '%';
+    });
+    mv.addEventListener('load', hideLoader);
+    mv.addEventListener('error', () => {
+      loadText.textContent = '模型加载失败，请刷新重试';
+      loadText.className = 'err';
+    });
+
     const spinBtn = document.getElementById('spin');
     spinBtn.addEventListener('click', () => {
       const on = mv.hasAttribute('auto-rotate');
@@ -76,7 +172,7 @@
     document.getElementById('shot').addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = mv.toDataURL('image/png');
-      a.download = 'white_cat_3d.png';
+      a.download = 'white_cat_3d_' + current + '.png';
       a.click();
     });
   </script>
