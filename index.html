@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>白猫 · 3D 双版本对照</title>
-<script type="module" src="vendor/model-viewer.min.js"></script>
+<script defer src="vendor/model-viewer-umd.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -193,6 +193,7 @@
     });
     mv.addEventListener('load', () => {
       clearTimeout(hintTimer);
+      clearTimeout(watchdog);
       status.classList.add('is-hidden');
       show3d(true);
     });
@@ -200,8 +201,30 @@
       clearTimeout(hintTimer);
       const t = (e.detail && e.detail.type) ? '（' + e.detail.type + '）' : '';
       statusText.className = 'err';
-      statusText.textContent = '3D 加载失败' + t + '，上方图片仍可查看';
+      statusText.textContent = '3D 加载失败' + t + ' · ' + envInfo();
     });
+
+    // 微信内置浏览器（X5 / WKWebView）最常见的是「组件根本没注册」，这里兜底报清原因
+    function envInfo() {
+      const ua = navigator.userAgent;
+      const wx = /MicroMessenger/i.test(ua);
+      const ce = !!(window.customElements && window.customElements.get('model-viewer'));
+      let gl = '无';
+      try {
+        const c = document.createElement('canvas');
+        gl = (c.getContext('webgl2') || c.getContext('webgl')) ? '有' : '无';
+      } catch (err) {}
+      return (wx ? '微信内' : '浏览器') + '/' + (ce ? '组件正常' : '组件未注册') + '/WebGL' + gl;
+    }
+
+    // 看门狗：8 秒还没注册，基本就是内核不支持，直接说明而不是干等
+    let watchdog = setTimeout(() => {
+      if (!(window.customElements && window.customElements.get('model-viewer'))) {
+        clearTimeout(hintTimer);
+        statusText.className = 'err';
+        statusText.textContent = '3D 组件未加载 · ' + envInfo();
+      }
+    }, 8000);
 
     (function preflight() {
       try {
